@@ -205,6 +205,11 @@ static void mbot_publish_state(void) {
         ret = rcl_publish(&odom_publisher, &odom_msg, NULL);
     }
 
+    // Encoders & Gyroodometry & TF - every 4th tick (25 Hz at 100 Hz timer)
+    if (tick % 4 == 0) {
+        ret = rcl_publish(&gyroodom_publisher, &gyroodom_msg, NULL);
+    }
+
     // Battery - every 25th tick (4 Hz at 100 Hz timer)
     if (tick % 25 == 0) {
         ret = rcl_publish(&battery_publisher, &battery_msg, NULL);
@@ -235,16 +240,18 @@ static bool mbot_loop(repeating_timer_t *rt) {
             &mbot_state.odom_y,
             &mbot_state.odom_theta
         );
-        // mbot_calculate_gyrodometry(
-        //     mbot_state.vx,
-        //     mbot_state.vy,
-        //     mbot_state.wz,
-        //     MAIN_LOOP_PERIOD,
-        //     mbot_state.imu_gyro[2],
-        //     &mbot_state.odom_x,
-        //     &mbot_state.odom_y,
-        //     &mbot_state.odom_theta
-        // );
+        float diff = 0.0;
+        mbot_calculate_gyrodometry(
+            mbot_state.vx,
+            mbot_state.vy,
+            mbot_state.wz,
+            MAIN_LOOP_PERIOD,
+            mbot_state.imu_gyro[2],
+            &mbot_state.gyroodom_x,
+            &mbot_state.gyroodom_y,
+            &mbot_state.gyroodom_theta,
+            &diff
+        );
         /* Populate odometry and TF ROS messages with the exact timestamp of this calculation */
         int64_t stamp_ns = rmw_uros_epoch_nanos();
 
@@ -265,6 +272,24 @@ static bool mbot_loop(repeating_timer_t *rt) {
         odom_msg.twist.twist.linear.x  = mbot_state.vx;
         odom_msg.twist.twist.linear.y  = mbot_state.vy;
         odom_msg.twist.twist.angular.z = mbot_state.wz;
+
+        /* Gyroodometry message */
+        gyroodom_msg.header.stamp.sec     = stamp_ns / 1000000000LL;
+        gyroodom_msg.header.stamp.nanosec = stamp_ns % 1000000000LL;
+        gyroodom_msg.pose.pose.position.x = mbot_state.gyroodom_x;
+        gyroodom_msg.pose.pose.position.y = mbot_state.gyroodom_y;
+        gyroodom_msg.pose.pose.position.z = 0.0f;
+
+        float gyro_cy = cosf(mbot_state.gyroodom_theta * 0.5f);
+        float gyro_sy = sinf(mbot_state.gyroodom_theta * 0.5f);
+        gyroodom_msg.pose.pose.orientation.w = gyro_cy;
+        gyroodom_msg.pose.pose.orientation.x = 0.0f;
+        gyroodom_msg.pose.pose.orientation.y = 0.0f;
+        gyroodom_msg.pose.pose.orientation.z = gyro_sy;
+
+        gyroodom_msg.twist.twist.linear.x  = mbot_state.vx;
+        gyroodom_msg.twist.twist.linear.y  = mbot_state.vy;
+        gyroodom_msg.twist.twist.angular.z = mbot_state.imu_gyro[2];
 
         /* TF message (odom -> base_footprint) */
         tf_msg.transforms.data[0].header.stamp.sec     = odom_msg.header.stamp.sec;

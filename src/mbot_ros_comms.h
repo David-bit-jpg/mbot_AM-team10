@@ -21,6 +21,7 @@
 // Publishers
 extern rcl_publisher_t imu_publisher;
 extern rcl_publisher_t odom_publisher;
+extern rcl_publisher_t gyroodom_publisher;
 extern rcl_publisher_t motor_vel_publisher;
 extern rcl_publisher_t tf_publisher;
 extern rcl_publisher_t encoders_publisher;
@@ -29,6 +30,7 @@ extern rcl_publisher_t battery_publisher;
 // Published Messages
 extern sensor_msgs__msg__Imu imu_msg;
 extern nav_msgs__msg__Odometry odom_msg;
+extern nav_msgs__msg__Odometry gyroodom_msg;
 extern mbot_interfaces__msg__MotorVelocity motor_vel_msg;
 extern tf2_msgs__msg__TFMessage tf_msg;
 extern mbot_interfaces__msg__Encoders encoders_msg;
@@ -49,6 +51,10 @@ extern rcl_service_t reset_odometry_service;
 extern std_srvs__srv__Trigger_Request reset_odom_req;
 extern std_srvs__srv__Trigger_Response reset_odom_res;
 
+extern rcl_service_t reset_gyroodometry_service;
+extern std_srvs__srv__Trigger_Request reset_gyroodom_req;
+extern std_srvs__srv__Trigger_Response reset_gyroodom_res;
+
 extern rcl_service_t lidar_power_service;
 extern std_srvs__srv__SetBool_Request lidar_power_req;
 extern std_srvs__srv__SetBool_Response lidar_power_res;
@@ -64,6 +70,7 @@ void cmd_vel_callback(const void * msgin);
 void motor_vel_cmd_callback(const void * msgin);
 void motor_pwm_cmd_callback(const void * msgin);
 void reset_odometry_callback(const void * req, void * res);
+void reset_gyroodometry_callback(const void * req, void * res);
 void lidar_power_callback(const void * req, void * res);
 
 // Helper to add comms to executor

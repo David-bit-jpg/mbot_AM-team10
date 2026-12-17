@@ -1,0 +1,11 @@
+script: /home/mbot/repos/mbot_AM-team10/python-tests/step_cmd_test.py
+samples: cmd_vel=267 odom=293 gyroodom=293
+Tracking summary:
+  odom     : RMS error 0.054 rad/s | mean measured/cmd while commanded 0.99
+  gyroodom : RMS error 0.061 rad/s | mean measured/cmd while commanded 0.96
+Total heading change over the run:
+  ideal    :    361.2 deg
+  /odom theta:    335.4 deg
+  /gyroodom theta:    324.8 deg
+  ∫ IMU gyro rate:    348.1 deg
+mbot_classic_pid.yaml matches the gains on the robot.

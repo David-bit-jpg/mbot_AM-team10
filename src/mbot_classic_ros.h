@@ -31,6 +31,12 @@ typedef struct {
     float odom_x;
     float odom_y;
     float odom_theta;
+
+    // gyroOdometry
+    float gyroodom_x;
+    float gyroodom_y;
+    float gyroodom_theta;
+    
     // Body velocity
     float vx;
     float vy;

@@ -7,6 +7,7 @@
 // Define ROS Objects (matching extern declarations in .h)
 rcl_publisher_t imu_publisher;
 rcl_publisher_t odom_publisher;
+rcl_publisher_t gyroodom_publisher;
 rcl_publisher_t motor_vel_publisher;
 rcl_publisher_t tf_publisher;
 rcl_publisher_t encoders_publisher;
@@ -14,6 +15,7 @@ rcl_publisher_t battery_publisher;
 
 sensor_msgs__msg__Imu imu_msg;
 nav_msgs__msg__Odometry odom_msg;
+nav_msgs__msg__Odometry gyroodom_msg;
 mbot_interfaces__msg__MotorVelocity motor_vel_msg;
 tf2_msgs__msg__TFMessage tf_msg;
 mbot_interfaces__msg__Encoders encoders_msg;
@@ -28,8 +30,12 @@ mbot_interfaces__msg__MotorVelocity motor_vel_cmd_msg_buffer;
 mbot_interfaces__msg__MotorPWM motor_pwm_cmd_msg_buffer;
 
 rcl_service_t reset_odometry_service;
+rcl_service_t reset_gyroodometry_service;
+
 std_srvs__srv__Trigger_Request reset_odom_req;
 std_srvs__srv__Trigger_Response reset_odom_res;
+std_srvs__srv__Trigger_Request reset_gyroodom_req;
+std_srvs__srv__Trigger_Response reset_gyroodom_res;
 
 rcl_service_t lidar_power_service;
 std_srvs__srv__SetBool_Request lidar_power_req;
@@ -41,11 +47,16 @@ static char imu_frame_id_buf[FRAME_ID_CAPACITY];
 static char odom_frame_id_buf[FRAME_ID_CAPACITY];
 static char odom_child_frame_id_buf[FRAME_ID_CAPACITY];
 
+static char gyroodom_frame_id_buf[FRAME_ID_CAPACITY];
+static char gyroodom_child_frame_id_buf[FRAME_ID_CAPACITY];
+
 int mbot_ros_comms_init_messages(rcl_allocator_t* allocator) {
     // Initialize messages with dynamic fields
     sensor_msgs__msg__Imu__init(&imu_msg);
 
     nav_msgs__msg__Odometry__init(&odom_msg);
+    nav_msgs__msg__Odometry__init(&gyroodom_msg);
+
     tf2_msgs__msg__TFMessage__init(&tf_msg);
     geometry_msgs__msg__TransformStamped__Sequence__init(&tf_msg.transforms, 1);
 
@@ -54,6 +65,12 @@ int mbot_ros_comms_init_messages(rcl_allocator_t* allocator) {
     reset_odom_res.message.data = (char*)allocator->allocate(128, allocator->state);
     reset_odom_res.message.capacity = 128;
     reset_odom_res.message.size = 0;
+
+    // Initialize service response messages
+    std_srvs__srv__Trigger_Response__init(&reset_gyroodom_res);
+    reset_gyroodom_res.message.data = (char*)allocator->allocate(128, allocator->state);
+    reset_gyroodom_res.message.capacity = 128;
+    reset_gyroodom_res.message.size = 0;
 
     std_srvs__srv__SetBool_Response__init(&lidar_power_res);
     lidar_power_res.message.data = (char*)allocator->allocate(128, allocator->state);
@@ -76,6 +93,17 @@ int mbot_ros_comms_init_messages(rcl_allocator_t* allocator) {
     odom_msg.child_frame_id.capacity = FRAME_ID_CAPACITY;
     snprintf(odom_msg.child_frame_id.data, FRAME_ID_CAPACITY, "base_footprint");
     odom_msg.child_frame_id.size = strlen(odom_msg.child_frame_id.data);
+
+    // Gyroodometry message initialization
+    gyroodom_msg.header.frame_id.data = gyroodom_frame_id_buf;
+    gyroodom_msg.header.frame_id.capacity = FRAME_ID_CAPACITY;
+    snprintf(gyroodom_msg.header.frame_id.data, FRAME_ID_CAPACITY, "gyroodom");
+    gyroodom_msg.header.frame_id.size = strlen(gyroodom_msg.header.frame_id.data);
+
+    gyroodom_msg.child_frame_id.data = gyroodom_child_frame_id_buf;
+    gyroodom_msg.child_frame_id.capacity = FRAME_ID_CAPACITY;
+    snprintf(gyroodom_msg.child_frame_id.data, FRAME_ID_CAPACITY, "base_footprint");
+    gyroodom_msg.child_frame_id.size = strlen(gyroodom_msg.child_frame_id.data);
 
     // Zero all message structs for safe initialization
     memset(&cmd_vel_msg_buffer, 0, sizeof(cmd_vel_msg_buffer));
@@ -102,6 +130,13 @@ int mbot_ros_comms_init_publishers(rcl_node_t *node) {
         ROSIDL_GET_MSG_TYPE_SUPPORT(nav_msgs, msg, Odometry),
         "odom");
     if (ret != RCL_RET_OK) { printf("[FATAL] Failed to init odom_publisher: %d\n", ret); fflush(stdout); return MBOT_ERROR; }
+
+    ret = rclc_publisher_init_default(
+        &gyroodom_publisher,
+        node,
+        ROSIDL_GET_MSG_TYPE_SUPPORT(nav_msgs, msg, Odometry),
+        "gyroodom");
+    if (ret != RCL_RET_OK) { printf("[FATAL] Failed to init gyroodom_publisher: %d\n", ret); fflush(stdout); return MBOT_ERROR; }
 
     ret = rclc_publisher_init_best_effort(
         &motor_vel_publisher,
@@ -175,6 +210,18 @@ int mbot_ros_comms_init_services(rcl_node_t *node) {
         return MBOT_ERROR;
     }
 
+    // Initialize reset gyroodometry service
+    ret = rclc_service_init_default(
+        &reset_gyroodometry_service,
+        node,
+        ROSIDL_GET_SRV_TYPE_SUPPORT(std_srvs, srv, Trigger),
+        "reset_gyroodometry");
+    if (ret != RCL_RET_OK) {
+        printf("[FATAL] Failed to init reset_gyroodometry_service: %d\n", ret);
+        fflush(stdout);
+        return MBOT_ERROR;
+    }
+
     // Initialize LiDAR power service
     ret = rclc_service_init_default(
         &lidar_power_service,
@@ -207,6 +254,25 @@ void reset_odometry_callback(const void * req, void * res) {
     response->message.size = strlen(response->message.data);
 
     printf("[INFO] Odometry reset to origin\n");
+}
+
+void reset_gyroodometry_callback(const void * req, void * res) {
+    (void)req; // Request is empty for Trigger service
+    std_srvs__srv__Trigger_Response * response = (std_srvs__srv__Trigger_Response *)res;
+
+    // Reset odometry in a thread-safe manner
+    ENTER_CRITICAL();
+    mbot_state.gyroodom_x = 0.0f;
+    mbot_state.gyroodom_y = 0.0f;
+    mbot_state.gyroodom_theta = 0.0f;
+    EXIT_CRITICAL();
+
+    // Set response
+    response->success = true;
+    snprintf(response->message.data, response->message.capacity, "Gyroodometry reset to (0, 0, 0)");
+    response->message.size = strlen(response->message.data);
+
+    printf("[INFO] Gyroodometry reset to origin\n");
 }
 
 void lidar_power_callback(const void * req, void * res) {
@@ -272,6 +338,13 @@ int mbot_ros_comms_add_to_executor(rclc_executor_t *executor) {
                                    &reset_odom_res, &reset_odometry_callback);
     if (ret != RCL_RET_OK) {
         printf("[ERROR] Failed to add reset_odometry_service to executor: %d\n", ret);
+        return MBOT_ERROR;
+    }
+
+    ret = rclc_executor_add_service(executor, &reset_gyroodometry_service, &reset_gyroodom_req,
+                                   &reset_gyroodom_res, &reset_gyroodometry_callback);
+    if (ret != RCL_RET_OK) {
+        printf("[ERROR] Failed to add reset_gyroodometry_service to executor: %d\n", ret);
         return MBOT_ERROR;
     }
 

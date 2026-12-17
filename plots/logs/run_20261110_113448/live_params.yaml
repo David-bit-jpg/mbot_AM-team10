@@ -1,0 +1,14 @@
+/mbot_control_node:
+  ros__parameters:
+    control_mode: 2
+    left_wheel:
+      kd: 0.1
+      ki: 0.0
+      kp: 1.0
+      tf: 0.01
+    right_wheel:
+      kd: 0.1
+      ki: 0.0
+      kp: 1.0
+      tf: 0.01
+
